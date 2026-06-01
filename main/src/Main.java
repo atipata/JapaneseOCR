@@ -1,3 +1,6 @@
+import app.OcrAppFrame;
+import settings.SettingsStore;
+
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
