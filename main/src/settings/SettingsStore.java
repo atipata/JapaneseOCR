@@ -22,7 +22,20 @@ public class SettingsStore {
         try {
             inputStream = new FileInputStream(SETTINGS_FILE);
             properties.load(inputStream);
+            if (properties.containsKey("appearancePalette")) {
+                settings.setAppearancePaletteCode(properties.getProperty("appearancePalette"));
+            } else {
+                settings.setDarkMode(Boolean.parseBoolean(properties.getProperty("darkMode", "false")));
+            }
+            settings.setFontFamily(properties.getProperty("fontFamily"));
+            settings.setAppFontSize(properties.getProperty("appFontSize", "13"));
+            settings.setReadingFontSize(properties.getProperty("readingFontSize", "24"));
+            settings.setOcrEngineCode(properties.getProperty("ocrEngine"));
             settings.setTesseractCommand(properties.getProperty("tesseractCommand"));
+            settings.setPaddleOcrCommand(properties.getProperty("paddleOcrCommand"));
+            settings.setPaddleOcrModelCode(properties.getProperty("paddleOcrModel"));
+            settings.setPaddleOcrDevice(properties.getProperty("paddleOcrDevice"));
+            settings.setPaddleOcrConfigFile(new File(properties.getProperty("paddleOcrConfigFile", "")));
             settings.setLanguageCode(properties.getProperty("language"));
             settings.setOcrDirectionCode(properties.getProperty("ocrDirection"));
             settings.setHorizontalPageSegmentationMode(properties.getProperty("horizontalPageSegmentationMode",
@@ -33,11 +46,17 @@ public class SettingsStore {
             settings.setFullScreenCapture(Boolean.parseBoolean(properties.getProperty("fullScreenCapture", "false")));
             settings.setCaptureScaleCode(properties.getProperty("captureScale", "LARGE"));
             settings.setCaptureDelayMillis(properties.getProperty("captureDelayMillis", "250"));
+            settings.setEnlargeWholeScreenBeforeCrop(Boolean.parseBoolean(properties.getProperty("enlargeWholeScreenBeforeCrop", "false")));
+            settings.setSharpTextScaling(Boolean.parseBoolean(properties.getProperty("sharpTextScaling", "true")));
             settings.setAppendCaptures(Boolean.parseBoolean(properties.getProperty("appendCaptures", "true")));
             settings.setAddCaptureHeader(Boolean.parseBoolean(properties.getProperty("addCaptureHeader", "true")));
             settings.setAutoSaveAfterCapture(Boolean.parseBoolean(properties.getProperty("autoSaveAfterCapture", "true")));
             settings.setAutoCopyAfterCapture(Boolean.parseBoolean(properties.getProperty("autoCopyAfterCapture", "false")));
-            settings.setCaptureShortcut(properties.getProperty("captureShortcut", "Ctrl+S"));
+            settings.setGlobalCaptureShortcutEnabled(Boolean.parseBoolean(properties.getProperty("globalCaptureShortcutEnabled", "true")));
+            settings.setCaptureShortcut(properties.getProperty("captureShortcut",
+                    AppSettings.DEFAULT_CAPTURE_SHORTCUT));
+            settings.setGlobalCaptureShortcut(properties.getProperty("globalCaptureShortcut",
+                    AppSettings.DEFAULT_GLOBAL_CAPTURE_SHORTCUT));
             settings.setSaveShortcut(properties.getProperty("saveShortcut", "Ctrl+Enter"));
             settings.setSaveAsShortcut(properties.getProperty("saveAsShortcut", "Ctrl+Shift+S"));
             settings.setDeleteLineShortcut(properties.getProperty("deleteLineShortcut", "Delete"));
@@ -55,7 +74,17 @@ public class SettingsStore {
 
     public static void save(AppSettings settings) throws IOException {
         Properties properties = new Properties();
+        properties.setProperty("appearancePalette", settings.getAppearancePalette().getStorageCode());
+        properties.setProperty("darkMode", Boolean.toString(settings.isDarkMode()));
+        properties.setProperty("fontFamily", settings.getFontFamily());
+        properties.setProperty("appFontSize", Integer.toString(settings.getAppFontSize()));
+        properties.setProperty("readingFontSize", Integer.toString(settings.getReadingFontSize()));
+        properties.setProperty("ocrEngine", settings.getOcrEngine().getStorageCode());
         properties.setProperty("tesseractCommand", settings.getTesseractCommand());
+        properties.setProperty("paddleOcrCommand", settings.getPaddleOcrCommand());
+        properties.setProperty("paddleOcrModel", settings.getPaddleOcrModel().getStorageCode());
+        properties.setProperty("paddleOcrDevice", settings.getPaddleOcrDevice());
+        properties.setProperty("paddleOcrConfigFile", settings.getPaddleOcrConfigPath());
         properties.setProperty("language", settings.getLanguage().getStorageCode());
         properties.setProperty("ocrDirection", settings.getOcrDirection().getCode());
         properties.setProperty("horizontalPageSegmentationMode", settings.getHorizontalPageSegmentationMode());
@@ -65,11 +94,15 @@ public class SettingsStore {
         properties.setProperty("fullScreenCapture", Boolean.toString(settings.isFullScreenCapture()));
         properties.setProperty("captureScale", settings.getCaptureScale().getStorageCode());
         properties.setProperty("captureDelayMillis", Integer.toString(settings.getCaptureDelayMillis()));
+        properties.setProperty("enlargeWholeScreenBeforeCrop", Boolean.toString(settings.isEnlargeWholeScreenBeforeCrop()));
+        properties.setProperty("sharpTextScaling", Boolean.toString(settings.isSharpTextScaling()));
         properties.setProperty("appendCaptures", Boolean.toString(settings.isAppendCaptures()));
         properties.setProperty("addCaptureHeader", Boolean.toString(settings.isAddCaptureHeader()));
         properties.setProperty("autoSaveAfterCapture", Boolean.toString(settings.isAutoSaveAfterCapture()));
         properties.setProperty("autoCopyAfterCapture", Boolean.toString(settings.isAutoCopyAfterCapture()));
+        properties.setProperty("globalCaptureShortcutEnabled", Boolean.toString(settings.isGlobalCaptureShortcutEnabled()));
         properties.setProperty("captureShortcut", settings.getCaptureShortcut());
+        properties.setProperty("globalCaptureShortcut", settings.getGlobalCaptureShortcut());
         properties.setProperty("saveShortcut", settings.getSaveShortcut());
         properties.setProperty("saveAsShortcut", settings.getSaveAsShortcut());
         properties.setProperty("deleteLineShortcut", settings.getDeleteLineShortcut());

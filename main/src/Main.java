@@ -1,4 +1,6 @@
+import app.AppearanceManager;
 import app.OcrAppFrame;
+import settings.AppSettings;
 import settings.SettingsStore;
 
 import javax.swing.SwingUtilities;
@@ -15,7 +17,9 @@ public class Main {
                     // The default Swing look and feel is acceptable if the system one is unavailable.
                 }
 
-                OcrAppFrame frame = new OcrAppFrame(SettingsStore.load());
+                AppSettings settings = SettingsStore.load();
+                AppearanceManager.applyDefaults(settings);
+                OcrAppFrame frame = new OcrAppFrame(settings);
                 frame.setLocationRelativeTo(null);
                 frame.setVisible(true);
             }

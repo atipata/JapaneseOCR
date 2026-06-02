@@ -19,6 +19,6 @@ public class OcrLine {
 
     @Override
     public String toString() {
-        return number + ". " + (text.trim().isEmpty() ? "(blank line)" : text);
+        return number + ". " + (text.trim().isEmpty() ? " " : text);
     }
 }

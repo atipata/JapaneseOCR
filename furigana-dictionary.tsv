@@ -1,0 +1,15 @@
+# Optional custom kanji readings for the OCR app.
+# Format: word<TAB>hiragana
+# Lines starting with # are ignored.
+主人公	しゅじんこう
+冒険	ぼうけん
+魔法	まほう
+攻撃	こうげき
+防御	ぼうぎょ
+経験値	けいけんち
+装備	そうび
+武器	ぶき
+道具	どうぐ
+任務	にんむ
+選ぶ	えらぶ
+楽しい	たのしい

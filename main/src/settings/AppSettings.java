@@ -1,9 +1,37 @@
 package settings;
 
+import java.awt.Font;
+import java.awt.GraphicsEnvironment;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 public class AppSettings {
+    public static final String DEFAULT_CAPTURE_SHORTCUT = "Ctrl+F";
+    public static final String DEFAULT_GLOBAL_CAPTURE_SHORTCUT = "Ctrl+Shift+Alt+F";
+    private static final String JAPANESE_ENGLISH_SAMPLE = "\u65e5\u672c\u8a9e\u6f22\u5b57\u304b\u306a\u30ab\u30ca English ABC abc 123";
+    private static final String[] PREFERRED_FONT_FAMILIES = {
+            "Yu Gothic UI",
+            "Yu Gothic",
+            "Meiryo",
+            "MS Gothic",
+            "MS PGothic",
+            "Noto Sans CJK JP",
+            "Noto Sans JP",
+            "Source Han Sans JP",
+            Font.SANS_SERIF
+    };
+
+    private AppearancePalette appearancePalette;
+    private String fontFamily;
+    private int appFontSize;
+    private int readingFontSize;
+    private OcrEngine ocrEngine;
     private String tesseractCommand;
+    private String paddleOcrCommand;
+    private PaddleOcrModel paddleOcrModel;
+    private String paddleOcrDevice;
+    private File paddleOcrConfigFile;
     private OcrLanguage language;
     private OcrDirection ocrDirection;
     private String horizontalPageSegmentationMode;
@@ -13,11 +41,15 @@ public class AppSettings {
     private boolean fullScreenCapture;
     private CaptureScale captureScale;
     private int captureDelayMillis;
+    private boolean enlargeWholeScreenBeforeCrop;
+    private boolean sharpTextScaling;
     private boolean appendCaptures;
     private boolean addCaptureHeader;
     private boolean autoSaveAfterCapture;
     private boolean autoCopyAfterCapture;
+    private boolean globalCaptureShortcutEnabled;
     private String captureShortcut;
+    private String globalCaptureShortcut;
     private String saveShortcut;
     private String saveAsShortcut;
     private String deleteLineShortcut;
@@ -27,7 +59,16 @@ public class AppSettings {
     private String redoShortcut;
 
     public AppSettings() {
+        this.appearancePalette = AppearancePalette.LIGHT;
+        this.fontFamily = defaultFontFamily();
+        this.appFontSize = 13;
+        this.readingFontSize = 24;
+        this.ocrEngine = OcrEngine.TESSERACT;
         this.tesseractCommand = defaultTesseractCommand();
+        this.paddleOcrCommand = defaultPaddleOcrCommand();
+        this.paddleOcrModel = PaddleOcrModel.PP_OCRV5;
+        this.paddleOcrDevice = "cpu";
+        this.paddleOcrConfigFile = null;
         this.language = OcrLanguage.JAPANESE;
         this.ocrDirection = OcrDirection.AUTO;
         this.horizontalPageSegmentationMode = "6";
@@ -37,11 +78,15 @@ public class AppSettings {
         this.fullScreenCapture = false;
         this.captureScale = CaptureScale.LARGE;
         this.captureDelayMillis = 250;
+        this.enlargeWholeScreenBeforeCrop = false;
+        this.sharpTextScaling = true;
         this.appendCaptures = true;
         this.addCaptureHeader = true;
         this.autoSaveAfterCapture = true;
         this.autoCopyAfterCapture = false;
-        this.captureShortcut = "Ctrl+S";
+        this.globalCaptureShortcutEnabled = true;
+        this.captureShortcut = DEFAULT_CAPTURE_SHORTCUT;
+        this.globalCaptureShortcut = DEFAULT_GLOBAL_CAPTURE_SHORTCUT;
         this.saveShortcut = "Ctrl+Enter";
         this.saveAsShortcut = "Ctrl+Shift+S";
         this.deleteLineShortcut = "Delete";
@@ -58,7 +103,16 @@ public class AppSettings {
     }
 
     public void apply(AppSettings other) {
+        setAppearancePalette(other.getAppearancePalette());
+        setFontFamily(other.getFontFamily());
+        setAppFontSize(other.getAppFontSize());
+        setReadingFontSize(other.getReadingFontSize());
+        setOcrEngine(other.getOcrEngine());
         setTesseractCommand(other.getTesseractCommand());
+        setPaddleOcrCommand(other.getPaddleOcrCommand());
+        setPaddleOcrModel(other.getPaddleOcrModel());
+        setPaddleOcrDevice(other.getPaddleOcrDevice());
+        setPaddleOcrConfigFile(other.getPaddleOcrConfigFile());
         setLanguage(other.getLanguage());
         setOcrDirection(other.getOcrDirection());
         setHorizontalPageSegmentationMode(other.getHorizontalPageSegmentationMode());
@@ -68,11 +122,15 @@ public class AppSettings {
         setFullScreenCapture(other.isFullScreenCapture());
         setCaptureScale(other.getCaptureScale());
         setCaptureDelayMillis(other.getCaptureDelayMillis());
+        setEnlargeWholeScreenBeforeCrop(other.isEnlargeWholeScreenBeforeCrop());
+        setSharpTextScaling(other.isSharpTextScaling());
         setAppendCaptures(other.isAppendCaptures());
         setAddCaptureHeader(other.isAddCaptureHeader());
         setAutoSaveAfterCapture(other.isAutoSaveAfterCapture());
         setAutoCopyAfterCapture(other.isAutoCopyAfterCapture());
+        setGlobalCaptureShortcutEnabled(other.isGlobalCaptureShortcutEnabled());
         setCaptureShortcut(other.getCaptureShortcut());
+        setGlobalCaptureShortcut(other.getGlobalCaptureShortcut());
         setSaveShortcut(other.getSaveShortcut());
         setSaveAsShortcut(other.getSaveAsShortcut());
         setDeleteLineShortcut(other.getDeleteLineShortcut());
@@ -82,12 +140,125 @@ public class AppSettings {
         setRedoShortcut(other.getRedoShortcut());
     }
 
+    public boolean isDarkMode() {
+        return appearancePalette.isDark();
+    }
+
+    public void setDarkMode(boolean darkMode) {
+        this.appearancePalette = darkMode ? AppearancePalette.DARK : AppearancePalette.LIGHT;
+    }
+
+    public AppearancePalette getAppearancePalette() {
+        return appearancePalette;
+    }
+
+    public void setAppearancePalette(AppearancePalette appearancePalette) {
+        this.appearancePalette = appearancePalette == null ? AppearancePalette.LIGHT : appearancePalette;
+    }
+
+    public void setAppearancePaletteCode(String code) {
+        this.appearancePalette = AppearancePalette.fromCode(code);
+    }
+
+    public String getFontFamily() {
+        return fontFamily;
+    }
+
+    public void setFontFamily(String fontFamily) {
+        String family = trimToDefault(fontFamily, defaultFontFamily());
+        if (isCompatibleFontFamily(family)) {
+            this.fontFamily = canonicalFontFamily(family);
+        } else {
+            this.fontFamily = defaultFontFamily();
+        }
+    }
+
+    public int getAppFontSize() {
+        return appFontSize;
+    }
+
+    public void setAppFontSize(int appFontSize) {
+        this.appFontSize = clamp(appFontSize, 10, 32);
+    }
+
+    public void setAppFontSize(String appFontSize) {
+        setAppFontSize(parseInt(appFontSize, 13));
+    }
+
+    public int getReadingFontSize() {
+        return readingFontSize;
+    }
+
+    public void setReadingFontSize(int readingFontSize) {
+        this.readingFontSize = clamp(readingFontSize, 12, 72);
+    }
+
+    public void setReadingFontSize(String readingFontSize) {
+        setReadingFontSize(parseInt(readingFontSize, 24));
+    }
+
+    public OcrEngine getOcrEngine() {
+        return ocrEngine;
+    }
+
+    public void setOcrEngine(OcrEngine ocrEngine) {
+        this.ocrEngine = ocrEngine == null ? OcrEngine.TESSERACT : ocrEngine;
+    }
+
+    public void setOcrEngineCode(String code) {
+        this.ocrEngine = OcrEngine.fromCode(code);
+    }
+
     public String getTesseractCommand() {
         return tesseractCommand;
     }
 
     public void setTesseractCommand(String tesseractCommand) {
         this.tesseractCommand = trimToDefault(tesseractCommand, defaultTesseractCommand());
+    }
+
+    public String getPaddleOcrCommand() {
+        return paddleOcrCommand;
+    }
+
+    public void setPaddleOcrCommand(String paddleOcrCommand) {
+        this.paddleOcrCommand = trimToDefault(paddleOcrCommand, defaultPaddleOcrCommand());
+    }
+
+    public PaddleOcrModel getPaddleOcrModel() {
+        return paddleOcrModel;
+    }
+
+    public void setPaddleOcrModel(PaddleOcrModel paddleOcrModel) {
+        this.paddleOcrModel = paddleOcrModel == null ? PaddleOcrModel.PP_OCRV5 : paddleOcrModel;
+    }
+
+    public void setPaddleOcrModelCode(String code) {
+        this.paddleOcrModel = PaddleOcrModel.fromCode(code);
+    }
+
+    public String getPaddleOcrDevice() {
+        return paddleOcrDevice;
+    }
+
+    public void setPaddleOcrDevice(String paddleOcrDevice) {
+        this.paddleOcrDevice = trimToDefault(paddleOcrDevice, "cpu");
+    }
+
+    public File getPaddleOcrConfigFile() {
+        return paddleOcrConfigFile;
+    }
+
+    public String getPaddleOcrConfigPath() {
+        return paddleOcrConfigFile == null ? "" : paddleOcrConfigFile.getPath();
+    }
+
+    public void setPaddleOcrConfigFile(File paddleOcrConfigFile) {
+        if (paddleOcrConfigFile == null || paddleOcrConfigFile.getPath().trim().isEmpty()) {
+            this.paddleOcrConfigFile = null;
+        } else {
+            this.paddleOcrConfigFile = paddleOcrConfigFile;
+        }
     }
 
     public OcrLanguage getLanguage() {
@@ -188,6 +359,22 @@ public class AppSettings {
         }
     }
 
+    public boolean isEnlargeWholeScreenBeforeCrop() {
+        return enlargeWholeScreenBeforeCrop;
+    }
+
+    public void setEnlargeWholeScreenBeforeCrop(boolean enlargeWholeScreenBeforeCrop) {
+        this.enlargeWholeScreenBeforeCrop = enlargeWholeScreenBeforeCrop;
+    }
+
+    public boolean isSharpTextScaling() {
+        return sharpTextScaling;
+    }
+
+    public void setSharpTextScaling(boolean sharpTextScaling) {
+        this.sharpTextScaling = sharpTextScaling;
+    }
+
     public boolean isAppendCaptures() {
         return appendCaptures;
     }
@@ -220,12 +407,28 @@ public class AppSettings {
         this.autoCopyAfterCapture = autoCopyAfterCapture;
     }
 
+    public boolean isGlobalCaptureShortcutEnabled() {
+        return globalCaptureShortcutEnabled;
+    }
+
+    public void setGlobalCaptureShortcutEnabled(boolean globalCaptureShortcutEnabled) {
+        this.globalCaptureShortcutEnabled = globalCaptureShortcutEnabled;
+    }
+
     public String getCaptureShortcut() {
         return captureShortcut;
     }
 
     public void setCaptureShortcut(String captureShortcut) {
-        this.captureShortcut = trimToDefault(captureShortcut, "Ctrl+S");
+        this.captureShortcut = trimToDefault(captureShortcut, DEFAULT_CAPTURE_SHORTCUT);
+    }
+
+    public String getGlobalCaptureShortcut() {
+        return globalCaptureShortcut;
+    }
+
+    public void setGlobalCaptureShortcut(String globalCaptureShortcut) {
+        this.globalCaptureShortcut = trimToDefault(globalCaptureShortcut, DEFAULT_GLOBAL_CAPTURE_SHORTCUT);
     }
 
     public String getSaveShortcut() {
@@ -303,10 +506,96 @@ public class AppSettings {
         return "tesseract";
     }
 
+    public static String defaultPaddleOcrCommand() {
+        String environmentCommand = System.getenv("PADDLEOCR_CMD");
+        if (environmentCommand != null && !environmentCommand.trim().isEmpty()) {
+            return environmentCommand.trim();
+        }
+        return "paddleocr";
+    }
+
+    public static String defaultFontFamily() {
+        for (int index = 0; index < PREFERRED_FONT_FAMILIES.length; index++) {
+            String family = PREFERRED_FONT_FAMILIES[index];
+            if (isCompatibleFontFamily(family)) {
+                return canonicalFontFamily(family);
+            }
+        }
+
+        String[] families = compatibleFontFamilies();
+        if (families.length > 0) {
+            return families[0];
+        }
+        return Font.SANS_SERIF;
+    }
+
+    public static String[] compatibleFontFamilies() {
+        String[] families = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+        List<String> compatibleFamilies = new ArrayList<String>();
+        for (int index = 0; index < families.length; index++) {
+            if (isCompatibleFontFamily(families[index])) {
+                compatibleFamilies.add(families[index]);
+            }
+        }
+
+        if (compatibleFamilies.isEmpty()) {
+            compatibleFamilies.add(Font.SANS_SERIF);
+        }
+        return compatibleFamilies.toArray(new String[compatibleFamilies.size()]);
+    }
+
+    public static boolean isCompatibleFontFamily(String fontFamily) {
+        String family = trimToDefault(fontFamily, "");
+        if (family.isEmpty() || !isAvailableFontFamily(family)) {
+            return false;
+        }
+
+        Font font = new Font(family, Font.PLAIN, 13);
+        return font.canDisplayUpTo(JAPANESE_ENGLISH_SAMPLE) < 0;
+    }
+
+    private static boolean isAvailableFontFamily(String fontFamily) {
+        String[] families = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+        for (int index = 0; index < families.length; index++) {
+            if (families[index].equalsIgnoreCase(fontFamily)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String canonicalFontFamily(String fontFamily) {
+        String[] families = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+        for (int index = 0; index < families.length; index++) {
+            if (families[index].equalsIgnoreCase(fontFamily)) {
+                return families[index];
+            }
+        }
+        return fontFamily;
+    }
+
     private static String trimToDefault(String value, String defaultValue) {
         if (value == null || value.trim().isEmpty()) {
             return defaultValue;
         }
         return value.trim();
+    }
+
+    private static int parseInt(String value, int defaultValue) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (Exception ignored) {
+            return defaultValue;
+        }
+    }
+
+    private static int clamp(int value, int minimum, int maximum) {
+        if (value < minimum) {
+            return minimum;
+        }
+        if (value > maximum) {
+            return maximum;
+        }
+        return value;
     }
 }

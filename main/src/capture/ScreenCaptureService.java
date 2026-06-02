@@ -21,7 +21,7 @@ public class ScreenCaptureService {
         BufferedImage desktopSnapshot = captureScreen(screenBounds);
 
         if (settings.isFullScreenCapture()) {
-            return scaleImage(desktopSnapshot, settings.getCaptureScale().getMultiplier());
+            return prepareForOcr(desktopSnapshot, settings);
         }
 
         Rectangle selectedRegion = ScreenRegionSelector.select(screenBounds, desktopSnapshot);
@@ -31,8 +31,25 @@ public class ScreenCaptureService {
 
         Rectangle localSelection = new Rectangle(selectedRegion);
         localSelection.translate(-screenBounds.x, -screenBounds.y);
-        BufferedImage cropped = desktopSnapshot.getSubimage(localSelection.x, localSelection.y, localSelection.width, localSelection.height);
-        return scaleImage(copyImage(cropped), settings.getCaptureScale().getMultiplier());
+
+        double ocrScale = effectiveOcrScale(settings);
+        if (settings.isEnlargeWholeScreenBeforeCrop() && ocrScale > 1.0) {
+            BufferedImage enlargedDesktop = prepareForOcr(desktopSnapshot, settings);
+            Rectangle enlargedSelection = scaleRectangle(localSelection, ocrScale, enlargedDesktop);
+            BufferedImage cropped = enlargedDesktop.getSubimage(
+                    enlargedSelection.x,
+                    enlargedSelection.y,
+                    enlargedSelection.width,
+                    enlargedSelection.height);
+            return copyImage(cropped);
+        }
+
+        BufferedImage cropped = desktopSnapshot.getSubimage(
+                localSelection.x,
+                localSelection.y,
+                localSelection.width,
+                localSelection.height);
+        return prepareForOcr(copyImage(cropped), settings);
     }
 
     public static BufferedImage captureScreen(Rectangle captureArea) throws AWTException {
@@ -71,7 +88,15 @@ public class ScreenCaptureService {
         return copy;
     }
 
-    private BufferedImage scaleImage(BufferedImage source, double scale) {
+    private BufferedImage prepareForOcr(BufferedImage source, AppSettings settings) {
+        return scaleImage(source, effectiveOcrScale(settings), settings.isSharpTextScaling());
+    }
+
+    private double effectiveOcrScale(AppSettings settings) {
+        return Math.max(1.0, settings.getCaptureScale().getMultiplier());
+    }
+
+    private BufferedImage scaleImage(BufferedImage source, double scale, boolean sharpTextScaling) {
         if (scale == 1.0) {
             return copyImage(source);
         }
@@ -81,12 +106,30 @@ public class ScreenCaptureService {
         BufferedImage scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = scaled.createGraphics();
         try {
-            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            Object interpolation = sharpTextScaling && scale > 1.0
+                    ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
+                    : RenderingHints.VALUE_INTERPOLATION_BICUBIC;
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, interpolation);
             graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             graphics.drawImage(source, 0, 0, width, height, null);
         } finally {
             graphics.dispose();
         }
         return scaled;
+    }
+
+    private Rectangle scaleRectangle(Rectangle rectangle, double scale, BufferedImage bounds) {
+        int x = Math.max(0, (int) Math.floor(rectangle.x * scale));
+        int y = Math.max(0, (int) Math.floor(rectangle.y * scale));
+        int width = Math.max(1, (int) Math.ceil(rectangle.width * scale));
+        int height = Math.max(1, (int) Math.ceil(rectangle.height * scale));
+
+        if (x + width > bounds.getWidth()) {
+            width = Math.max(1, bounds.getWidth() - x);
+        }
+        if (y + height > bounds.getHeight()) {
+            height = Math.max(1, bounds.getHeight() - y);
+        }
+        return new Rectangle(x, y, width, height);
     }
 }

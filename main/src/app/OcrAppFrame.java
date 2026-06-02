@@ -3,9 +3,12 @@ package app;
 import capture.ScreenCaptureService;
 import model.OcrLine;
 import model.OcrResult;
+import ocr.FuriganaService;
 import ocr.OcrReadResult;
+import ocr.PaddleOcrService;
 import ocr.TesseractOcrService;
 import settings.AppSettings;
+import settings.OcrEngine;
 import settings.SettingsDialog;
 import settings.SettingsStore;
 import settings.ShortcutParser;
@@ -30,6 +33,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextPane;
 import javax.swing.JToolBar;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
@@ -38,14 +42,22 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
 import javax.swing.undo.CannotRedoException;
 import javax.swing.undo.CannotUndoException;
 import javax.swing.undo.UndoManager;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
@@ -56,13 +68,17 @@ public class OcrAppFrame extends JFrame {
     private final AppSettings settings;
     private final ScreenCaptureService screenCaptureService = new ScreenCaptureService();
     private final TesseractOcrService tesseractOcrService = new TesseractOcrService();
+    private final PaddleOcrService paddleOcrService = new PaddleOcrService();
+    private final FuriganaService furiganaService = new FuriganaService();
+    private final GlobalHotkeyService globalHotkeyService = new GlobalHotkeyService();
     private final DefaultListModel<OcrLine> lineModel = new DefaultListModel<OcrLine>();
     private final JList<OcrLine> lineList = new JList<OcrLine>(lineModel);
     private final JTextArea textArea = new JTextArea();
-    private final JTextArea selectedLineArea = new JTextArea(4, 20);
+    private final JTextPane selectedLineArea = new JTextPane();
+    private final JTextPane furiganaArea = new JTextPane();
     private final ImagePreviewPanel imagePreviewPanel = new ImagePreviewPanel();
     private final JLabel captureDetailsLabel = new JLabel("No capture yet.");
-    private final JLabel statusLabel = new JLabel("Ready. Press Ctrl+S to capture Japanese text.");
+    private final JLabel statusLabel = new JLabel("Ready. Press Ctrl+F to capture Japanese text.");
     private final JTabbedPane tabs = new JTabbedPane();
     private final List<KeyStroke> registeredShortcuts = new ArrayList<KeyStroke>();
     private final UndoManager undoManager = new UndoManager();
@@ -162,13 +178,16 @@ public class OcrAppFrame extends JFrame {
 
         configureActions();
         buildWindow();
+        applyAppearance();
+        installWindowLifecycle();
         installShortcuts();
+        restartGlobalHotkeyService();
         refreshLineModel();
         setStatus("Ready. Press " + settings.getCaptureShortcut() + " to capture Japanese text.");
     }
 
     private void configureActions() {
-        captureAction.putValue(Action.SHORT_DESCRIPTION, "Hide this window, select a screen region, and run Tesseract OCR");
+        captureAction.putValue(Action.SHORT_DESCRIPTION, "Hide this window, select a screen region, and run " + settings.getOcrEngine() + " OCR");
         captureAction.putValue(Action.ACCELERATOR_KEY, ShortcutParser.parse(settings.getCaptureShortcut()));
         saveAction.putValue(Action.ACCELERATOR_KEY, ShortcutParser.parse(settings.getSaveShortcut()));
         saveAsAction.putValue(Action.ACCELERATOR_KEY, ShortcutParser.parse(settings.getSaveAsShortcut()));
@@ -179,11 +198,43 @@ public class OcrAppFrame extends JFrame {
         redoAction.putValue(Action.ACCELERATOR_KEY, ShortcutParser.parse(settings.getRedoShortcut()));
     }
 
+    private void applyAppearance() {
+        AppearanceManager.applyToWindow(this, settings);
+        Font ocrTextFont = new Font(settings.getFontFamily(), Font.PLAIN, settings.getAppFontSize());
+        Font readingFont = new Font(settings.getFontFamily(), Font.PLAIN, settings.getReadingFontSize());
+        lineList.setFont(ocrTextFont);
+        textArea.setFont(ocrTextFont);
+        selectedLineArea.setFont(readingFont);
+        furiganaArea.setFont(readingFont);
+        centerText(selectedLineArea);
+        centerText(furiganaArea);
+        WindowsTitleBar.apply(this, settings);
+    }
+
     private void buildWindow() {
         setJMenuBar(buildMenuBar());
         add(buildToolBar(), BorderLayout.NORTH);
         add(buildTabs(), BorderLayout.CENTER);
         add(buildStatusBar(), BorderLayout.SOUTH);
+    }
+
+    private void installWindowLifecycle() {
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowOpened(WindowEvent event) {
+                WindowsTitleBar.apply(OcrAppFrame.this, settings);
+            }
+
+            @Override
+            public void windowClosing(WindowEvent event) {
+                globalHotkeyService.stop();
+            }
+
+            @Override
+            public void windowClosed(WindowEvent event) {
+                globalHotkeyService.stop();
+            }
+        });
     }
 
     private JMenuBar buildMenuBar() {
@@ -257,6 +308,15 @@ public class OcrAppFrame extends JFrame {
                 }
             }
         });
+        lineList.addMouseMotionListener(new MouseAdapter() {
+            @Override
+            public void mouseMoved(MouseEvent event) {
+                int index = lineList.locationToIndex(event.getPoint());
+                if (index >= 0 && lineList.getCellBounds(index, index).contains(event.getPoint())) {
+                    lineList.setSelectedIndex(index);
+                }
+            }
+        });
 
         textArea.setLineWrap(true);
         textArea.setWrapStyleWord(true);
@@ -279,13 +339,20 @@ public class OcrAppFrame extends JFrame {
         });
 
         selectedLineArea.setEditable(false);
-        selectedLineArea.setLineWrap(true);
-        selectedLineArea.setWrapStyleWord(true);
+        selectedLineArea.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 24));
         selectedLineArea.setBorder(BorderFactory.createTitledBorder("Selected line"));
+        furiganaArea.setEditable(false);
+        furiganaArea.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 24));
+        furiganaArea.setBorder(BorderFactory.createTitledBorder("Hiragana / kanji reading"));
+        centerText(selectedLineArea);
+        centerText(furiganaArea);
         captureDetailsLabel.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
 
         JPanel bottomPanel = new JPanel(new BorderLayout(4, 4));
-        bottomPanel.add(new JScrollPane(selectedLineArea), BorderLayout.CENTER);
+        JPanel readingPanel = new JPanel(new BorderLayout(4, 4));
+        readingPanel.add(new JScrollPane(selectedLineArea), BorderLayout.CENTER);
+        readingPanel.add(new JScrollPane(furiganaArea), BorderLayout.SOUTH);
+        bottomPanel.add(readingPanel, BorderLayout.CENTER);
         bottomPanel.add(captureDetailsLabel, BorderLayout.SOUTH);
 
         JPanel textPanel = new JPanel(new BorderLayout(6, 6));
@@ -295,10 +362,11 @@ public class OcrAppFrame extends JFrame {
 
         JScrollPane lineScrollPane = new JScrollPane(lineList);
         lineScrollPane.setBorder(BorderFactory.createTitledBorder("Lines"));
-        lineScrollPane.setPreferredSize(new Dimension(300, 400));
+        lineScrollPane.setPreferredSize(new Dimension(190, 400));
 
         JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, lineScrollPane, textPanel);
-        splitPane.setResizeWeight(0.30);
+        splitPane.setResizeWeight(0.16);
+        splitPane.setDividerLocation(190);
         splitPane.setBorder(BorderFactory.createEmptyBorder());
         return splitPane;
     }
@@ -366,8 +434,8 @@ public class OcrAppFrame extends JFrame {
                 FileUtil.ensureParentDirectory(imageFile);
                 ImageIO.write(capture, "png", imageFile);
 
-                OcrReadResult ocrText = tesseractOcrService.readText(imageFile, captureSettings);
-                return new OcrResult(ocrText.getText(), imageFile, ocrText.getDirectionLabel());
+                OcrReadResult ocrText = readText(imageFile, captureSettings);
+                return new OcrResult(ocrText.getText(), imageFile, resultLabel(captureSettings, ocrText));
             }
 
             @Override
@@ -401,6 +469,38 @@ public class OcrAppFrame extends JFrame {
             }
         };
         activeWorker.execute();
+    }
+
+    private OcrReadResult readText(File imageFile, AppSettings captureSettings) throws Exception {
+        if (captureSettings.getOcrEngine() == OcrEngine.PADDLE_OCR) {
+            return paddleOcrService.readText(imageFile, captureSettings);
+        }
+        return tesseractOcrService.readText(imageFile, captureSettings);
+    }
+
+    private String resultLabel(AppSettings captureSettings, OcrReadResult result) {
+        return captureSettings.getOcrEngine() + " / " + result.getDirectionLabel();
+    }
+
+    private void startCaptureFromGlobalHotkey() {
+        if (!settings.isGlobalCaptureShortcutEnabled()) {
+            return;
+        }
+        startCapture();
+    }
+
+    private void restartGlobalHotkeyService() {
+        globalHotkeyService.restart(settings, new Runnable() {
+            @Override
+            public void run() {
+                startCaptureFromGlobalHotkey();
+            }
+        }, new GlobalHotkeyService.StatusSink() {
+            @Override
+            public void status(String message) {
+                setStatus(message);
+            }
+        });
     }
 
     private void showResult(OcrResult result) throws Exception {
@@ -527,6 +627,7 @@ public class OcrAppFrame extends JFrame {
 
     private void openSettings() {
         SettingsDialog dialog = new SettingsDialog(this, settings.copy());
+        AppearanceManager.applyToWindow(dialog, settings);
         dialog.setVisible(true);
         if (!dialog.isAccepted()) {
             return;
@@ -537,6 +638,8 @@ public class OcrAppFrame extends JFrame {
             SettingsStore.save(settings);
             configureActions();
             installShortcuts();
+            restartGlobalHotkeyService();
+            applyAppearance();
             setCaptureDetails(captureDetailsLabel.getText().startsWith("Last capture: ")
                     ? captureDetailsLabel.getText().substring("Last capture: ".length())
                     : "");
@@ -582,13 +685,26 @@ public class OcrAppFrame extends JFrame {
             lineList.setSelectedIndex(Math.min(Math.max(selectedIndex, 0), lineModel.size() - 1));
         } else {
             selectedLineArea.setText("");
+            furiganaArea.setText("");
         }
     }
 
     private void updateSelectedLineText() {
         OcrLine selectedLine = lineList.getSelectedValue();
-        selectedLineArea.setText(selectedLine == null ? "" : selectedLine.getText());
+        String lineText = selectedLine == null ? "" : selectedLine.getText();
+        selectedLineArea.setText(lineText);
         selectedLineArea.setCaretPosition(0);
+        furiganaArea.setText(furiganaService.readingForDisplay(lineText));
+        furiganaArea.setCaretPosition(0);
+        centerText(selectedLineArea);
+        centerText(furiganaArea);
+    }
+
+    private void centerText(JTextPane textPane) {
+        StyledDocument document = textPane.getStyledDocument();
+        SimpleAttributeSet attributes = new SimpleAttributeSet();
+        StyleConstants.setAlignment(attributes, StyleConstants.ALIGN_CENTER);
+        document.setParagraphAttributes(0, document.getLength(), attributes, false);
     }
 
     private String joinLines(List<String> lines) {
