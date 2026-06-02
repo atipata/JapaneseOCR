@@ -1,6 +1,7 @@
 param(
     [string] $JdkHome = $env:JAVA_HOME,
-    [string] $TesseractHome = $env:TESSERACT_HOME
+    [string] $TesseractHome = $env:TESSERACT_HOME,
+    [string] $IconFile = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,6 +12,9 @@ $buildScript = Join-Path $scriptDir "build-windows-app.ps1"
 $commonArgs = @{}
 if (![string]::IsNullOrWhiteSpace($JdkHome)) {
     $commonArgs["JdkHome"] = $JdkHome
+}
+if (![string]::IsNullOrWhiteSpace($IconFile)) {
+    $commonArgs["IconFile"] = $IconFile
 }
 
 Write-Host "Building version without bundled OCR..."
