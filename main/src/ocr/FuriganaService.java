@@ -1,5 +1,7 @@
 package ocr;
 
+import util.AppPaths;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -10,7 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class FuriganaService {
-    private static final File USER_DICTIONARY_FILE = new File("furigana-dictionary.tsv");
+    private static final String USER_DICTIONARY_FILE_NAME = "furigana-dictionary.tsv";
     private final Map<String, String> readings = new HashMap<String, String>();
     private int maxEntryLength = 1;
 
@@ -212,13 +214,14 @@ public class FuriganaService {
     }
 
     private void loadUserDictionary() {
-        if (!USER_DICTIONARY_FILE.isFile()) {
+        File dictionaryFile = AppPaths.userOrApplicationFile(FuriganaService.class, USER_DICTIONARY_FILE_NAME);
+        if (!dictionaryFile.isFile()) {
             return;
         }
 
         BufferedReader reader = null;
         try {
-            reader = new BufferedReader(new InputStreamReader(new FileInputStream(USER_DICTIONARY_FILE), StandardCharsets.UTF_8));
+            reader = new BufferedReader(new InputStreamReader(new FileInputStream(dictionaryFile), StandardCharsets.UTF_8));
             String line;
             while ((line = reader.readLine()) != null) {
                 if (line.trim().isEmpty() || line.trim().startsWith("#")) {

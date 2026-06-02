@@ -1,6 +1,7 @@
 package settings;
 
 import util.FileUtil;
+import util.AppPaths;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -9,18 +10,20 @@ import java.io.IOException;
 import java.util.Properties;
 
 public class SettingsStore {
-    private static final File SETTINGS_FILE = new File("ocr-settings.properties");
+    private static final String SETTINGS_FILE_NAME = "ocr-settings.properties";
+    private static final File LEGACY_SETTINGS_FILE = new File(SETTINGS_FILE_NAME);
 
     public static AppSettings load() {
         AppSettings settings = new AppSettings();
-        if (!SETTINGS_FILE.isFile()) {
+        File settingsFile = loadFile();
+        if (!settingsFile.isFile()) {
             return settings;
         }
 
         Properties properties = new Properties();
         FileInputStream inputStream = null;
         try {
-            inputStream = new FileInputStream(SETTINGS_FILE);
+            inputStream = new FileInputStream(settingsFile);
             properties.load(inputStream);
             if (properties.containsKey("appearancePalette")) {
                 settings.setAppearancePaletteCode(properties.getProperty("appearancePalette"));
@@ -111,14 +114,23 @@ public class SettingsStore {
         properties.setProperty("undoShortcut", settings.getUndoShortcut());
         properties.setProperty("redoShortcut", settings.getRedoShortcut());
 
-        FileUtil.ensureParentDirectory(SETTINGS_FILE);
+        File settingsFile = AppPaths.userDataFile(SETTINGS_FILE_NAME);
+        FileUtil.ensureParentDirectory(settingsFile);
         FileOutputStream outputStream = null;
         try {
-            outputStream = new FileOutputStream(SETTINGS_FILE);
+            outputStream = new FileOutputStream(settingsFile);
             properties.store(outputStream, "Japanese OCR settings");
         } finally {
             close(outputStream);
         }
+    }
+
+    private static File loadFile() {
+        File userSettingsFile = AppPaths.userDataFile(SETTINGS_FILE_NAME);
+        if (userSettingsFile.isFile()) {
+            return userSettingsFile;
+        }
+        return LEGACY_SETTINGS_FILE;
     }
 
     private static void close(FileInputStream inputStream) {

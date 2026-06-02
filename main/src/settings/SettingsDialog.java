@@ -186,9 +186,11 @@ public class SettingsDialog extends JDialog {
     private JPanel buildOcrPanel() {
         JPanel panel = new JPanel(new GridBagLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(12, 12, 8, 12));
+        JButton tesseractBrowseButton = browseButton(tesseractField, true);
+        configureTesseractPathField(tesseractBrowseButton);
 
         addRow(panel, 0, "OCR engine", engineComboBox, null);
-        addRow(panel, 1, "Tesseract exe", tesseractField, browseButton(tesseractField, true));
+        addRow(panel, 1, "Tesseract exe", tesseractField, tesseractBrowseButton);
         addRow(panel, 2, "PaddleOCR command", paddleCommandField, browseButton(paddleCommandField, true));
         addRow(panel, 3, "PaddleOCR model", paddleModelComboBox, null);
         addRow(panel, 4, "PaddleOCR device", paddleDeviceField, null);
@@ -220,6 +222,18 @@ public class SettingsDialog extends JDialog {
         constraints.insets = new Insets(4, 4, 10, 4);
         panel.add(hint, constraints);
         return panel;
+    }
+
+    private void configureTesseractPathField(JButton browseButton) {
+        if (!AppSettings.hasBundledTesseract()) {
+            return;
+        }
+
+        tesseractField.setText("Bundled Tesseract OCR");
+        tesseractField.setEditable(false);
+        tesseractField.setToolTipText(AppSettings.bundledTesseractCommand());
+        browseButton.setEnabled(false);
+        browseButton.setToolTipText("This app includes Tesseract OCR.");
     }
 
     private JPanel buildFilesPanel() {

@@ -1,5 +1,7 @@
 package settings;
 
+import util.AppPaths;
+
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.io.File;
@@ -73,8 +75,8 @@ public class AppSettings {
         this.ocrDirection = OcrDirection.AUTO;
         this.horizontalPageSegmentationMode = "6";
         this.verticalPageSegmentationMode = "5";
-        this.imageOutputFile = new File("capture.png");
-        this.textOutputFile = new File("ocr-result.txt");
+        this.imageOutputFile = defaultImageOutputFile();
+        this.textOutputFile = defaultTextOutputFile();
         this.fullScreenCapture = false;
         this.captureScale = CaptureScale.LARGE;
         this.captureDelayMillis = 250;
@@ -214,7 +216,12 @@ public class AppSettings {
     }
 
     public void setTesseractCommand(String tesseractCommand) {
-        this.tesseractCommand = trimToDefault(tesseractCommand, defaultTesseractCommand());
+        String bundledTesseract = bundledTesseractCommand();
+        if (!bundledTesseract.isEmpty()) {
+            this.tesseractCommand = bundledTesseract;
+            return;
+        }
+        this.tesseractCommand = usableCommandOrDefault(tesseractCommand, defaultTesseractCommand());
     }
 
     public String getPaddleOcrCommand() {
@@ -306,7 +313,7 @@ public class AppSettings {
     }
 
     public void setImageOutputFile(File imageOutputFile) {
-        this.imageOutputFile = imageOutputFile == null ? new File("capture.png") : imageOutputFile;
+        this.imageOutputFile = imageOutputFile == null ? defaultImageOutputFile() : imageOutputFile;
     }
 
     public File getTextOutputFile() {
@@ -314,7 +321,7 @@ public class AppSettings {
     }
 
     public void setTextOutputFile(File textOutputFile) {
-        this.textOutputFile = textOutputFile == null ? new File("ocr-result.txt") : textOutputFile;
+        this.textOutputFile = textOutputFile == null ? defaultTextOutputFile() : textOutputFile;
     }
 
     public boolean isFullScreenCapture() {
@@ -488,6 +495,11 @@ public class AppSettings {
     }
 
     public static String defaultTesseractCommand() {
+        String bundledTesseract = bundledTesseractCommand();
+        if (!bundledTesseract.isEmpty()) {
+            return bundledTesseract;
+        }
+
         String environmentCommand = System.getenv("TESSERACT_CMD");
         if (environmentCommand != null && !environmentCommand.trim().isEmpty()) {
             return environmentCommand.trim();
@@ -506,12 +518,29 @@ public class AppSettings {
         return "tesseract";
     }
 
+    public static boolean hasBundledTesseract() {
+        return !bundledTesseractCommand().isEmpty();
+    }
+
+    public static String bundledTesseractCommand() {
+        File bundledTesseract = AppPaths.applicationFile(AppSettings.class, "tesseract\\tesseract.exe");
+        return bundledTesseract.isFile() ? bundledTesseract.getAbsolutePath() : "";
+    }
+
     public static String defaultPaddleOcrCommand() {
         String environmentCommand = System.getenv("PADDLEOCR_CMD");
         if (environmentCommand != null && !environmentCommand.trim().isEmpty()) {
             return environmentCommand.trim();
         }
         return "paddleocr";
+    }
+
+    private static File defaultImageOutputFile() {
+        return AppPaths.userDataFile("capture.png");
+    }
+
+    private static File defaultTextOutputFile() {
+        return AppPaths.userDataFile("ocr-result.txt");
     }
 
     public static String defaultFontFamily() {
@@ -579,6 +608,20 @@ public class AppSettings {
             return defaultValue;
         }
         return value.trim();
+    }
+
+    private static String usableCommandOrDefault(String value, String defaultValue) {
+        String command = trimToDefault(value, defaultValue);
+        if (looksLikeFilePath(command) && !new File(command).isFile()) {
+            return defaultValue;
+        }
+        return command;
+    }
+
+    private static boolean looksLikeFilePath(String command) {
+        return command.indexOf('\\') >= 0
+                || command.indexOf('/') >= 0
+                || command.toLowerCase().endsWith(".exe");
     }
 
     private static int parseInt(String value, int defaultValue) {

@@ -172,6 +172,7 @@ public class OcrAppFrame extends JFrame {
     public OcrAppFrame(AppSettings settings) {
         this.settings = settings;
         setTitle("Japanese OCR Capture");
+        ApplicationIcon.apply(this);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(840, 560));
         setSize(1000, 680);

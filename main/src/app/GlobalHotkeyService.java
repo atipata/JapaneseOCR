@@ -2,6 +2,7 @@ package app;
 
 import settings.AppSettings;
 import settings.ShortcutParser;
+import util.AppPaths;
 
 import javax.swing.KeyStroke;
 import java.awt.EventQueue;
@@ -26,7 +27,7 @@ public class GlobalHotkeyService {
             return;
         }
 
-        File scriptFile = new File("global-hotkey-listener.ps1").getAbsoluteFile();
+        File scriptFile = AppPaths.applicationFile(GlobalHotkeyService.class, "global-hotkey-listener.ps1").getAbsoluteFile();
         if (!scriptFile.isFile()) {
             statusSink.status("Global shortcut helper not found: " + scriptFile.getAbsolutePath());
             return;

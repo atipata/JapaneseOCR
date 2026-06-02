@@ -44,8 +44,10 @@ public class TesseractOcrService {
 
     public String listLanguages(AppSettings settings) throws IOException, InterruptedException {
         List<String> command = new ArrayList<String>();
-        command.add(resolveCommand(settings));
+        String tesseractCommand = resolveCommand(settings);
+        command.add(tesseractCommand);
         command.add("--list-langs");
+        addBundledTessdataDirectory(command, tesseractCommand);
 
         CommandResult result = run(command);
         if (result.exitCode != 0) {
@@ -92,9 +94,11 @@ public class TesseractOcrService {
 
     private List<String> buildOcrCommand(File imageFile, AppSettings settings, OcrProfile profile, boolean tsv) {
         List<String> command = new ArrayList<String>();
-        command.add(resolveCommand(settings));
+        String tesseractCommand = resolveCommand(settings);
+        command.add(tesseractCommand);
         command.add(imageFile.getAbsolutePath());
         command.add("stdout");
+        addBundledTessdataDirectory(command, tesseractCommand);
         command.add("-l");
         command.add(profile.languageCode);
         command.add("--psm");
@@ -111,6 +115,20 @@ public class TesseractOcrService {
             return AppSettings.defaultTesseractCommand();
         }
         return command.trim();
+    }
+
+    private void addBundledTessdataDirectory(List<String> command, String tesseractCommand) {
+        File executable = new File(tesseractCommand);
+        File directory = executable.getParentFile();
+        if (directory == null) {
+            return;
+        }
+
+        File tessdataDirectory = new File(directory, "tessdata");
+        if (tessdataDirectory.isDirectory()) {
+            command.add("--tessdata-dir");
+            command.add(tessdataDirectory.getAbsolutePath());
+        }
     }
 
     private CommandResult run(List<String> command) throws IOException, InterruptedException {
