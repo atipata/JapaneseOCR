@@ -427,7 +427,7 @@ public class OcrAppFrame extends JFrame {
                 Thread.sleep(captureSettings.getCaptureDelayMillis());
                 BufferedImage capture = screenCaptureService.capture(captureSettings);
                 if (capture == null) {
-                    throw new IllegalStateException("No screen region was selected.");
+                    return null;
                 }
 
                 File imageFile = captureSettings.getImageOutputFile();
@@ -448,6 +448,10 @@ public class OcrAppFrame extends JFrame {
 
                 try {
                     OcrResult result = get();
+                    if (result == null) {
+                        setStatus("Capture canceled.");
+                        return;
+                    }
                     showResult(result);
                     if (settings.isAutoSaveAfterCapture()) {
                         FileUtil.writeUtf8(settings.getTextOutputFile(), textArea.getText());
@@ -596,7 +600,7 @@ public class OcrAppFrame extends JFrame {
             return;
         }
 
-        int result = JOptionPane.showConfirmDialog(this, "Clear all recognized text?", "Clear Text", JOptionPane.YES_NO_OPTION);
+        int result = ThemedDialogs.showConfirm(this, settings, "Clear all recognized text?", "Clear Text", JOptionPane.YES_NO_OPTION);
         if (result == JOptionPane.YES_OPTION) {
             setText("");
             setStatus("Cleared text.");
@@ -627,6 +631,12 @@ public class OcrAppFrame extends JFrame {
 
     private void openSettings() {
         SettingsDialog dialog = new SettingsDialog(this, settings.copy());
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowOpened(WindowEvent event) {
+                WindowsTitleBar.apply(dialog, settings);
+            }
+        });
         AppearanceManager.applyToWindow(dialog, settings);
         dialog.setVisible(true);
         if (!dialog.isAccepted()) {
@@ -732,6 +742,6 @@ public class OcrAppFrame extends JFrame {
     private void showError(String message) {
         String safeMessage = message == null || message.trim().isEmpty() ? "Unknown error." : message;
         setStatus(safeMessage);
-        JOptionPane.showMessageDialog(this, safeMessage, "Japanese OCR", JOptionPane.ERROR_MESSAGE);
+        ThemedDialogs.showMessage(this, settings, safeMessage, "Japanese OCR", JOptionPane.ERROR_MESSAGE);
     }
 }

@@ -5,7 +5,9 @@ param(
     [Parameter(Mandatory = $true)]
     [int] $KeyCode,
 
-    [int] $Id = 1979
+    [int] $Id = 1979,
+
+    [int] $ParentPid = 0
 )
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -61,6 +63,22 @@ namespace JapaneseOcrHotkey
 try {
     Add-Type -TypeDefinition $source -ReferencedAssemblies System.Windows.Forms
     $window = New-Object JapaneseOcrHotkey.HotkeyWindow($Id, [uint32] $Modifiers, [uint32] $KeyCode)
+    if ($ParentPid -gt 0) {
+        $parentTimer = New-Object System.Windows.Forms.Timer
+        $parentTimer.Interval = 1000
+        $parentTimer.Add_Tick({
+            try {
+                $parentProcess = Get-Process -Id $ParentPid -ErrorAction SilentlyContinue
+                if ($null -eq $parentProcess) {
+                    [System.Windows.Forms.Application]::ExitThread()
+                }
+            }
+            catch {
+                [System.Windows.Forms.Application]::ExitThread()
+            }
+        })
+        $parentTimer.Start()
+    }
     [Console]::Out.WriteLine("READY")
     [Console]::Out.Flush()
     [System.Windows.Forms.Application]::Run()
@@ -71,6 +89,10 @@ catch {
     exit 1
 }
 finally {
+    if ($null -ne $parentTimer) {
+        $parentTimer.Stop()
+        $parentTimer.Dispose()
+    }
     if ($null -ne $window) {
         $window.Dispose()
     }

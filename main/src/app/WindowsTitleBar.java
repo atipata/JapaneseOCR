@@ -2,7 +2,9 @@ package app;
 
 import settings.AppSettings;
 
-import javax.swing.JFrame;
+import java.awt.Dialog;
+import java.awt.Frame;
+import java.awt.Window;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -21,13 +23,16 @@ public final class WindowsTitleBar {
     private WindowsTitleBar() {
     }
 
-    public static void apply(JFrame frame, AppSettings settings) {
-        if (frame == null || settings == null || !frame.isDisplayable() || !isWindows()) {
+    public static void apply(Window window, AppSettings settings) {
+        if (window == null || settings == null || !window.isDisplayable() || !isWindows()) {
             return;
         }
 
         try {
-            setDarkTitleBar(frame.getTitle(), settings.isDarkMode());
+            String title = windowTitle(window);
+            if (!title.trim().isEmpty()) {
+                setDarkTitleBar(title, settings.isDarkMode());
+            }
         } catch (Throwable ignored) {
             // Native title bar theming is best-effort. Swing theming still works without it.
         }
@@ -36,6 +41,16 @@ public final class WindowsTitleBar {
     private static boolean isWindows() {
         String osName = System.getProperty("os.name", "");
         return osName.toLowerCase(Locale.ENGLISH).contains("win");
+    }
+
+    private static String windowTitle(Window window) {
+        if (window instanceof Frame) {
+            return ((Frame) window).getTitle();
+        }
+        if (window instanceof Dialog) {
+            return ((Dialog) window).getTitle();
+        }
+        return "";
     }
 
     private static void setDarkTitleBar(String windowTitle, boolean dark) throws Throwable {

@@ -1,5 +1,6 @@
 package settings;
 
+import app.ThemedDialogs;
 import ocr.PaddleOcrService;
 import ocr.TesseractOcrService;
 
@@ -373,7 +374,8 @@ public class SettingsDialog extends JDialog {
             return true;
         }
 
-        JOptionPane.showMessageDialog(this,
+        ThemedDialogs.showMessage(this,
+                currentAppearanceSettings(),
                 label + " shortcut is invalid. Use a value like Ctrl+S, Ctrl+Shift+C, Alt+F8, or Delete.",
                 "Shortcut Error",
                 JOptionPane.ERROR_MESSAGE);
@@ -393,6 +395,15 @@ public class SettingsDialog extends JDialog {
         return item == null ? "" : item.toString();
     }
 
+    private AppSettings currentAppearanceSettings() {
+        AppSettings settings = new AppSettings();
+        settings.setAppearancePalette((AppearancePalette) appearancePaletteComboBox.getSelectedItem());
+        settings.setFontFamily(selectedFontFamily());
+        settings.setAppFontSize(spinnerValue(appFontSizeSpinner));
+        settings.setReadingFontSize(spinnerValue(readingFontSizeSpinner));
+        return settings;
+    }
+
     private void alignSpinnerTextLeft(JSpinner spinner) {
         if (spinner.getEditor() instanceof JSpinner.DefaultEditor) {
             JTextField textField = ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
@@ -404,16 +415,25 @@ public class SettingsDialog extends JDialog {
         try {
             AppSettings settings = getSettings();
             if (settings.getOcrEngine() == OcrEngine.PADDLE_OCR) {
-                JOptionPane.showMessageDialog(this,
+                ThemedDialogs.showMessage(this,
+                        currentAppearanceSettings(),
                         paddleService.test(settings),
                         "PaddleOCR Test",
                         JOptionPane.INFORMATION_MESSAGE);
             } else {
                 String languages = tesseractService.listLanguages(settings);
-                JOptionPane.showMessageDialog(this, languages, "Installed Languages", JOptionPane.INFORMATION_MESSAGE);
+                ThemedDialogs.showMessage(this,
+                        currentAppearanceSettings(),
+                        languages,
+                        "Installed Languages",
+                        JOptionPane.INFORMATION_MESSAGE);
             }
         } catch (Exception exception) {
-            JOptionPane.showMessageDialog(this, exception.getMessage(), "OCR Engine Error", JOptionPane.ERROR_MESSAGE);
+            ThemedDialogs.showMessage(this,
+                    currentAppearanceSettings(),
+                    exception.getMessage(),
+                    "OCR Engine Error",
+                    JOptionPane.ERROR_MESSAGE);
         }
     }
 }

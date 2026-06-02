@@ -14,10 +14,13 @@ import java.awt.EventQueue;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.KeyboardFocusManager;
+import java.awt.KeyEventDispatcher;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
+import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -31,6 +34,7 @@ public class ScreenRegionSelector extends JWindow {
     private Point startPoint;
     private Point endPoint;
     private Rectangle selectedRegion;
+    private KeyEventDispatcher escapeDispatcher;
     private boolean finished;
 
     private ScreenRegionSelector(Rectangle screenBounds, BufferedImage screenImage) {
@@ -38,9 +42,11 @@ public class ScreenRegionSelector extends JWindow {
         this.screenImage = screenImage;
         setBounds(screenBounds);
         setAlwaysOnTop(true);
+        setFocusableWindowState(true);
 
         SelectionPanel panel = new SelectionPanel();
         panel.setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
+        panel.setFocusable(true);
         setContentPane(panel);
         installKeyBindings(panel);
         installMouseHandlers(panel);
@@ -55,7 +61,7 @@ public class ScreenRegionSelector extends JWindow {
                 selector[0] = new ScreenRegionSelector(screenBounds, screenImage);
                 selector[0].setVisible(true);
                 selector[0].toFront();
-                selector[0].requestFocus();
+                selector[0].requestSelectorFocus();
             }
         });
         return selector[0].waitForSelection();
@@ -80,6 +86,32 @@ public class ScreenRegionSelector extends JWindow {
                 finish(null);
             }
         });
+
+        KeyAdapter escapeKeyListener = new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent event) {
+                if (event.getKeyCode() == KeyEvent.VK_ESCAPE) {
+                    event.consume();
+                    finish(null);
+                }
+            }
+        };
+        component.addKeyListener(escapeKeyListener);
+        addKeyListener(escapeKeyListener);
+
+        escapeDispatcher = new KeyEventDispatcher() {
+            @Override
+            public boolean dispatchKeyEvent(KeyEvent event) {
+                if (event.getID() == KeyEvent.KEY_PRESSED
+                        && event.getKeyCode() == KeyEvent.VK_ESCAPE
+                        && isVisible()) {
+                    finish(null);
+                    return true;
+                }
+                return false;
+            }
+        };
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(escapeDispatcher);
     }
 
     private void installMouseHandlers(final SelectionPanel panel) {
@@ -137,11 +169,25 @@ public class ScreenRegionSelector extends JWindow {
 
     private void finish(Rectangle region) {
         synchronized (lock) {
+            if (finished) {
+                return;
+            }
             selectedRegion = region == null ? null : new Rectangle(region);
             finished = true;
+            if (escapeDispatcher != null) {
+                KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(escapeDispatcher);
+                escapeDispatcher = null;
+            }
             dispose();
             lock.notifyAll();
         }
+    }
+
+    private void requestSelectorFocus() {
+        requestFocus();
+        requestFocusInWindow();
+        getContentPane().requestFocus();
+        getContentPane().requestFocusInWindow();
     }
 
     private class SelectionPanel extends JPanel {

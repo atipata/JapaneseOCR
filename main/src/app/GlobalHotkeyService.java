@@ -54,7 +54,9 @@ public class GlobalHotkeyService {
                     "-KeyCode",
                     Integer.toString(keyStroke.getKeyCode()),
                     "-Id",
-                    "1979");
+                    "1979",
+                    "-ParentPid",
+                    Long.toString(ProcessHandle.current().pid()));
             processBuilder.redirectErrorStream(true);
             process = processBuilder.start();
             listenerThread = new Thread(new Listener(process, callback, statusSink, shortcutText), "global-hotkey-listener");
@@ -85,14 +87,15 @@ public class GlobalHotkeyService {
 
     private void stopExistingHelperProcesses(File scriptFile) {
         String scriptPath = scriptFile.getAbsolutePath().toLowerCase(Locale.ENGLISH);
+        String scriptDirectory = scriptFile.getParentFile().getAbsolutePath().toLowerCase(Locale.ENGLISH);
         long currentProcessId = ProcessHandle.current().pid();
         ProcessHandle.allProcesses()
                 .filter(processHandle -> processHandle.pid() != currentProcessId)
-                .filter(processHandle -> isSameHelperProcess(processHandle, scriptPath))
+                .filter(processHandle -> isSameHelperProcess(processHandle, scriptPath, scriptDirectory))
                 .forEach(this::stopProcess);
     }
 
-    private boolean isSameHelperProcess(ProcessHandle processHandle, String scriptPath) {
+    private boolean isSameHelperProcess(ProcessHandle processHandle, String scriptPath, String scriptDirectory) {
         Optional<String> commandLine = processHandle.info().commandLine();
         if (!commandLine.isPresent()) {
             return false;
@@ -100,13 +103,13 @@ public class GlobalHotkeyService {
 
         String normalizedCommand = commandLine.get().toLowerCase(Locale.ENGLISH);
         return normalizedCommand.contains("global-hotkey-listener.ps1")
-                && normalizedCommand.contains(scriptPath);
+                && (normalizedCommand.contains(scriptPath) || normalizedCommand.contains(scriptDirectory));
     }
 
     private void stopProcess(ProcessHandle processHandle) {
         processHandle.destroy();
         try {
-            processHandle.onExit().get(800, TimeUnit.MILLISECONDS);
+            processHandle.onExit().get(1500, TimeUnit.MILLISECONDS);
         } catch (Exception ignored) {
             processHandle.destroyForcibly();
         }
