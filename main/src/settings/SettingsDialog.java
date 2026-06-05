@@ -186,39 +186,45 @@ public class SettingsDialog extends JDialog {
     private JPanel buildOcrPanel() {
         JPanel panel = new JPanel(new GridBagLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(12, 12, 8, 12));
+        int row = 0;
         JButton tesseractBrowseButton = browseButton(tesseractField, true);
         configureTesseractPathField(tesseractBrowseButton);
 
-        addRow(panel, 0, "OCR engine", engineComboBox, null);
-        addRow(panel, 1, "Tesseract exe", tesseractField, tesseractBrowseButton);
-        addRow(panel, 2, "PaddleOCR command", paddleCommandField, browseButton(paddleCommandField, true));
-        addRow(panel, 3, "PaddleOCR model", paddleModelComboBox, null);
-        addRow(panel, 4, "PaddleOCR device", paddleDeviceField, null);
-        addRow(panel, 5, "PaddleX config", paddleConfigField, browseButton(paddleConfigField, true));
-        addRow(panel, 6, "Language", languageComboBox, null);
-        addRow(panel, 7, "Text direction", directionComboBox, null);
-        addRow(panel, 8, "Horizontal PSM", horizontalPsmField, null);
-        addRow(panel, 9, "Vertical PSM", verticalPsmField, null);
-        addRow(panel, 10, "Capture size", captureScaleComboBox, null);
-        addRow(panel, 11, "Capture delay ms", captureDelayField, null);
+        addRow(panel, row++, "OCR engine", engineComboBox, null);
+        if (AppSettings.hidesOcrPathSettings()) {
+            addRow(panel, row++, "PaddleOCR model", paddleModelComboBox, null);
+            addRow(panel, row++, "PaddleOCR device", paddleDeviceField, null);
+        } else {
+            addRow(panel, row++, "Tesseract exe", tesseractField, tesseractBrowseButton);
+            addRow(panel, row++, "PaddleOCR command", paddleCommandField, browseButton(paddleCommandField, true));
+            addRow(panel, row++, "PaddleOCR model", paddleModelComboBox, null);
+            addRow(panel, row++, "PaddleOCR device", paddleDeviceField, null);
+            addRow(panel, row++, "PaddleX config", paddleConfigField, browseButton(paddleConfigField, true));
+        }
+        addRow(panel, row++, "Language", languageComboBox, null);
+        addRow(panel, row++, "Text direction", directionComboBox, null);
+        addRow(panel, row++, "Horizontal PSM", horizontalPsmField, null);
+        addRow(panel, row++, "Vertical PSM", verticalPsmField, null);
+        addRow(panel, row++, "Capture size", captureScaleComboBox, null);
+        addRow(panel, row++, "Capture delay ms", captureDelayField, null);
 
         GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridx = 1;
-        constraints.gridy = 12;
+        constraints.gridy = row++;
         constraints.gridwidth = 2;
         constraints.anchor = GridBagConstraints.WEST;
         constraints.insets = new Insets(8, 4, 4, 4);
         panel.add(fullScreenCheckBox, constraints);
 
-        constraints.gridy = 13;
+        constraints.gridy = row++;
         constraints.insets = new Insets(4, 4, 4, 4);
         panel.add(enlargeWholeScreenCheckBox, constraints);
 
-        constraints.gridy = 14;
+        constraints.gridy = row++;
         panel.add(sharpTextScalingCheckBox, constraints);
 
-        JLabel hint = new JLabel("PaddleOCR uses PP-OCRv5 by default. Use PaddleX config for custom local PaddleOCR model paths.");
-        constraints.gridy = 15;
+        JLabel hint = new JLabel(ocrSettingsHint());
+        constraints.gridy = row;
         constraints.insets = new Insets(4, 4, 10, 4);
         panel.add(hint, constraints);
         return panel;
@@ -234,6 +240,19 @@ public class SettingsDialog extends JDialog {
         tesseractField.setToolTipText(AppSettings.bundledTesseractCommand());
         browseButton.setEnabled(false);
         browseButton.setToolTipText("This app includes Tesseract OCR.");
+    }
+
+    private String ocrSettingsHint() {
+        if (AppSettings.hidesOcrPathSettings()) {
+            if (AppSettings.hasBundledTesseract() && AppSettings.hasBundledPaddleOcr()) {
+                return "This edition includes Tesseract OCR and PaddleOCR, and hides OCR executable path settings.";
+            }
+            if (AppSettings.hasBundledTesseract()) {
+                return "This edition includes Tesseract OCR and hides OCR executable path settings.";
+            }
+            return "This edition uses default OCR commands and hides OCR executable path settings.";
+        }
+        return "PaddleOCR uses PP-OCRv5 by default. Use PaddleX config for custom local PaddleOCR model paths.";
     }
 
     private JPanel buildFilesPanel() {

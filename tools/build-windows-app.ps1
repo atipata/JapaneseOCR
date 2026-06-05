@@ -1,7 +1,10 @@
 param(
     [string] $JdkHome = $env:JAVA_HOME,
     [switch] $BundleTesseract,
+    [switch] $BundlePaddleOcr,
+    [switch] $NoOcrPathSettings,
     [string] $TesseractHome = $env:TESSERACT_HOME,
+    [string] $PaddleOcrPython = $env:PADDLEOCR_PYTHON,
     [string] $IconFile = "",
     [ValidateSet("app-image", "exe", "msi")]
     [string] $Type = "app-image"
@@ -17,7 +20,7 @@ $packageInputDir = Join-Path $buildDir "package-input"
 $distDir = Join-Path $root "dist"
 $jarName = "JapaneseOCR.jar"
 $jarFile = Join-Path $packageInputDir $jarName
-$appName = if ($BundleTesseract) { "Japanese OCR With OCR" } else { "Japanese OCR" }
+$appName = if ($BundleTesseract -and $BundlePaddleOcr) { "Japanese OCR Built In OCR" } elseif ($NoOcrPathSettings) { "Japanese OCR No OCR Paths" } elseif ($BundleTesseract) { "Japanese OCR With OCR" } else { "Japanese OCR" }
 $iconPng = Join-Path $root "assets\app-icon.png"
 $iconIco = Join-Path $root "assets\app-icon.ico"
 
@@ -54,6 +57,29 @@ function Resolve-TesseractHome {
     }
 
     throw "Could not find Tesseract. Install Tesseract OCR or pass -TesseractHome `"C:\Program Files\Tesseract-OCR`"."
+}
+
+function Resolve-PaddleOcrPython {
+    param([string] $RequestedPaddleOcrPython)
+
+    if (![string]::IsNullOrWhiteSpace($RequestedPaddleOcrPython)) {
+        return $RequestedPaddleOcrPython
+    }
+
+    $paddleCommand = Get-Command paddleocr.exe -ErrorAction SilentlyContinue
+    if ($null -ne $paddleCommand) {
+        $candidate = Join-Path (Split-Path -Parent (Split-Path -Parent $paddleCommand.Source)) "python.exe"
+        if (Test-Path -LiteralPath $candidate) {
+            return $candidate
+        }
+    }
+
+    $defaultMiniconda = Join-Path $env:USERPROFILE "miniconda3\python.exe"
+    if (Test-Path -LiteralPath $defaultMiniconda) {
+        return $defaultMiniconda
+    }
+
+    throw "Could not find a Python environment with PaddleOCR. Pass -PaddleOcrPython `"C:\path\to\python.exe`"."
 }
 
 function Convert-IcoToPng {
@@ -330,6 +356,14 @@ if ($BundleTesseract) {
     }
 }
 
+if ($BundlePaddleOcr) {
+    $PaddleOcrPython = Resolve-PaddleOcrPython $PaddleOcrPython
+    if (!(Test-Path -LiteralPath $PaddleOcrPython)) {
+        throw "PaddleOCR Python not found: $PaddleOcrPython"
+    }
+    Invoke-Native $PaddleOcrPython "-c" "import paddleocr, paddle, paddlex"
+}
+
 Set-AppIcon $IconFile
 
 Remove-WorkspaceDirectory $buildDir
@@ -340,6 +374,12 @@ if ($Type -eq "app-image") {
 New-Item -ItemType Directory -Force -Path $classesDir | Out-Null
 New-Item -ItemType Directory -Force -Path $packageInputDir | Out-Null
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+if ($BundlePaddleOcr) {
+    $paddleOcrRoot = Split-Path -Parent $PaddleOcrPython
+    $paddleOcrRuntimeDir = Join-Path $buildDir "paddleocr-runtime"
+    Invoke-Native $PaddleOcrPython (Join-Path $root "tools\build-paddleocr-runtime.py") "--source" $paddleOcrRoot "--dest" $paddleOcrRuntimeDir
+}
 
 $sourcesFile = Join-Path $buildDir "sources.txt"
 $sourceFiles = Get-ChildItem -Path (Join-Path $root "main\src") -Recurse -Filter *.java |
@@ -362,6 +402,10 @@ if ($BundleTesseract) {
         Copy-Item -Destination $tesseractDestination -Recurse -Force
 }
 
+if ($BundlePaddleOcr) {
+    Copy-Item -LiteralPath $paddleOcrRuntimeDir -Destination (Join-Path $packageInputDir "paddleocr") -Recurse -Force
+}
+
 $jpackageArgs = @(
     "--type", $Type,
     "--name", $appName,
@@ -374,6 +418,10 @@ $jpackageArgs = @(
     "--icon", $iconIco,
     "--java-options", "--enable-native-access=ALL-UNNAMED"
 )
+
+if ($NoOcrPathSettings) {
+    $jpackageArgs += @("--java-options", "-Djapaneseocr.hideOcrPathSettings=true")
+}
 
 if ($Type -ne "app-image") {
     $jpackageArgs += @("--win-dir-chooser", "--win-menu", "--win-shortcut")

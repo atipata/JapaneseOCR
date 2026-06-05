@@ -208,7 +208,7 @@ public class AppSettings {
     }
 
     public void setOcrEngineCode(String code) {
-        this.ocrEngine = OcrEngine.fromCode(code);
+        setOcrEngine(OcrEngine.fromCode(code));
     }
 
     public String getTesseractCommand() {
@@ -221,6 +221,10 @@ public class AppSettings {
             this.tesseractCommand = bundledTesseract;
             return;
         }
+        if (hidesOcrPathSettings()) {
+            this.tesseractCommand = defaultTesseractCommand();
+            return;
+        }
         this.tesseractCommand = usableCommandOrDefault(tesseractCommand, defaultTesseractCommand());
     }
 
@@ -229,6 +233,15 @@ public class AppSettings {
     }
 
     public void setPaddleOcrCommand(String paddleOcrCommand) {
+        String bundledPaddleOcr = bundledPaddleOcrCommand();
+        if (!bundledPaddleOcr.isEmpty()) {
+            this.paddleOcrCommand = bundledPaddleOcr;
+            return;
+        }
+        if (hidesOcrPathSettings()) {
+            this.paddleOcrCommand = defaultPaddleOcrCommand();
+            return;
+        }
         this.paddleOcrCommand = trimToDefault(paddleOcrCommand, defaultPaddleOcrCommand());
     }
 
@@ -261,6 +274,10 @@ public class AppSettings {
     }
 
     public void setPaddleOcrConfigFile(File paddleOcrConfigFile) {
+        if (hidesOcrPathSettings()) {
+            this.paddleOcrConfigFile = null;
+            return;
+        }
         if (paddleOcrConfigFile == null || paddleOcrConfigFile.getPath().trim().isEmpty()) {
             this.paddleOcrConfigFile = null;
         } else {
@@ -522,12 +539,45 @@ public class AppSettings {
         return !bundledTesseractCommand().isEmpty();
     }
 
+    public static boolean hidesOcrPathSettings() {
+        return Boolean.parseBoolean(System.getProperty("japaneseocr.hideOcrPathSettings", "false"));
+    }
+
     public static String bundledTesseractCommand() {
         File bundledTesseract = AppPaths.applicationFile(AppSettings.class, "tesseract\\tesseract.exe");
         return bundledTesseract.isFile() ? bundledTesseract.getAbsolutePath() : "";
     }
 
+    public static boolean hasBundledPaddleOcr() {
+        return !bundledPaddleOcrCommand().isEmpty();
+    }
+
+    public static File bundledPaddleOcrDirectory() {
+        return AppPaths.applicationFile(AppSettings.class, "paddleocr\\python.exe").getParentFile();
+    }
+
+    public static File bundledPaddleOcrLauncherFile() {
+        File directory = bundledPaddleOcrDirectory();
+        return directory == null ? new File("") : new File(directory, "paddleocr_cli.py");
+    }
+
+    public static File bundledPaddleXCacheDirectory() {
+        File directory = bundledPaddleOcrDirectory();
+        return directory == null ? new File("") : new File(new File(directory, "cache"), "paddlex");
+    }
+
+    public static String bundledPaddleOcrCommand() {
+        File bundledPython = AppPaths.applicationFile(AppSettings.class, "paddleocr\\python.exe");
+        File bundledLauncher = bundledPaddleOcrLauncherFile();
+        return bundledPython.isFile() && bundledLauncher.isFile() ? bundledPython.getAbsolutePath() : "";
+    }
+
     public static String defaultPaddleOcrCommand() {
+        String bundledPaddleOcr = bundledPaddleOcrCommand();
+        if (!bundledPaddleOcr.isEmpty()) {
+            return bundledPaddleOcr;
+        }
+
         String environmentCommand = System.getenv("PADDLEOCR_CMD");
         if (environmentCommand != null && !environmentCommand.trim().isEmpty()) {
             return environmentCommand.trim();

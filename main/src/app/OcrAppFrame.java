@@ -79,6 +79,7 @@ public class OcrAppFrame extends JFrame {
     private final ImagePreviewPanel imagePreviewPanel = new ImagePreviewPanel();
     private final JLabel captureDetailsLabel = new JLabel("No capture yet.");
     private final JLabel statusLabel = new JLabel("Ready. Press Ctrl+F to capture Japanese text.");
+    private final JLabel ocrTimingLabel = new JLabel("OCR: --");
     private final JTabbedPane tabs = new JTabbedPane();
     private final List<KeyStroke> registeredShortcuts = new ArrayList<KeyStroke>();
     private final UndoManager undoManager = new UndoManager();
@@ -376,6 +377,7 @@ public class OcrAppFrame extends JFrame {
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         panel.add(statusLabel, BorderLayout.CENTER);
+        panel.add(ocrTimingLabel, BorderLayout.EAST);
         return panel;
     }
 
@@ -419,6 +421,7 @@ public class OcrAppFrame extends JFrame {
 
         final AppSettings captureSettings = settings.copy();
         setBusy(true);
+        setOcrTimingText("OCR: running...");
         setStatus(captureSettings.isFullScreenCapture() ? "Capturing full screen..." : "Select a region with Japanese text.");
         setVisible(false);
 
@@ -435,8 +438,10 @@ public class OcrAppFrame extends JFrame {
                 FileUtil.ensureParentDirectory(imageFile);
                 ImageIO.write(capture, "png", imageFile);
 
+                long ocrStartNanos = System.nanoTime();
                 OcrReadResult ocrText = readText(imageFile, captureSettings);
-                return new OcrResult(ocrText.getText(), imageFile, resultLabel(captureSettings, ocrText));
+                long ocrElapsedMillis = elapsedMillisSince(ocrStartNanos);
+                return new OcrResult(ocrText.getText(), imageFile, resultLabel(captureSettings, ocrText), ocrElapsedMillis);
             }
 
             @Override
@@ -450,25 +455,30 @@ public class OcrAppFrame extends JFrame {
                 try {
                     OcrResult result = get();
                     if (result == null) {
+                        setOcrTimingText("OCR: --");
                         setStatus("Capture canceled.");
                         return;
                     }
                     showResult(result);
+                    setOcrTiming(result.getOcrElapsedMillis());
                     if (settings.isAutoSaveAfterCapture()) {
                         FileUtil.writeUtf8(settings.getTextOutputFile(), textArea.getText());
                     }
                     if (settings.isAutoCopyAfterCapture()) {
                         copyToClipboard(result.getText());
                     }
-                    setStatus("OCR complete (" + result.getDirectionLabel() + ")."
+                    setStatus("OCR complete (" + result.getDirectionLabel() + ", " + result.getOcrElapsedMillis() + " ms)."
                             + (settings.isAutoSaveAfterCapture() ? " Text saved to " + settings.getTextOutputFile().getAbsolutePath() : ""));
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
+                    setOcrTimingText("OCR: interrupted");
                     showError("OCR was interrupted.");
                 } catch (ExecutionException exception) {
                     Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+                    setOcrTimingText("OCR: failed");
                     showError(cause.getMessage());
                 } catch (Exception exception) {
+                    setOcrTimingText("OCR: failed");
                     showError(exception.getMessage());
                 }
             }
@@ -485,6 +495,10 @@ public class OcrAppFrame extends JFrame {
 
     private String resultLabel(AppSettings captureSettings, OcrReadResult result) {
         return captureSettings.getOcrEngine() + " / " + result.getDirectionLabel();
+    }
+
+    private long elapsedMillisSince(long startNanos) {
+        return Math.max(0L, (System.nanoTime() - startNanos) / 1000000L);
     }
 
     private void startCaptureFromGlobalHotkey() {
@@ -738,6 +752,14 @@ public class OcrAppFrame extends JFrame {
 
     private void setStatus(String message) {
         statusLabel.setText(message == null || message.trim().isEmpty() ? "Ready." : message);
+    }
+
+    private void setOcrTiming(long elapsedMillis) {
+        ocrTimingLabel.setText("OCR: " + Math.max(0L, elapsedMillis) + " ms");
+    }
+
+    private void setOcrTimingText(String message) {
+        ocrTimingLabel.setText(message == null || message.trim().isEmpty() ? "OCR: --" : message);
     }
 
     private void showError(String message) {

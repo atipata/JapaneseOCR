@@ -12,15 +12,22 @@ public class OcrResult {
     private final String text;
     private final File imageFile;
     private final String directionLabel;
+    private final long ocrElapsedMillis;
     private final String captureInfo;
 
     public OcrResult(String text, File imageFile, String directionLabel) {
+        this(text, imageFile, directionLabel, -1L);
+    }
+
+    public OcrResult(String text, File imageFile, String directionLabel, long ocrElapsedMillis) {
         this.text = text == null ? "" : text;
         this.imageFile = imageFile;
         this.directionLabel = directionLabel == null ? "" : directionLabel;
+        this.ocrElapsedMillis = ocrElapsedMillis;
         SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
         formatter.setCalendar(new GregorianCalendar());
-        this.captureInfo = formatter.format(new Date()) + " / " + this.directionLabel;
+        String elapsedLabel = this.ocrElapsedMillis >= 0L ? " / OCR " + this.ocrElapsedMillis + " ms" : "";
+        this.captureInfo = formatter.format(new Date()) + " / " + this.directionLabel + elapsedLabel;
     }
 
     public String getText() {
@@ -33,6 +40,10 @@ public class OcrResult {
 
     public String getDirectionLabel() {
         return directionLabel;
+    }
+
+    public long getOcrElapsedMillis() {
+        return ocrElapsedMillis;
     }
 
     public String getCaptureInfo() {

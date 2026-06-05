@@ -51,9 +51,12 @@ import javax.swing.text.JTextComponent;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.Window;
 import java.util.ArrayList;
@@ -347,10 +350,10 @@ public final class AppearanceManager {
         menuItem.setOpaque(true);
         menuItem.setBackground(palette.background);
         menuItem.setForeground(palette.foreground);
+        menuItem.setBorder(BorderFactory.createEmptyBorder(5, 12, 5, 16));
         menuItem.setBorderPainted(false);
         menuItem.setHorizontalAlignment(SwingConstants.LEADING);
         menuItem.setHorizontalTextPosition(SwingConstants.TRAILING);
-        menuItem.setMaximumSize(menuItem.getPreferredSize());
     }
 
     private static void configureMenu(JMenu menu, Palette palette, Font font) {
@@ -358,16 +361,29 @@ public final class AppearanceManager {
         menu.setOpaque(true);
         menu.setBackground(palette.background);
         menu.setForeground(palette.foreground);
-        menu.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
-        menu.setHorizontalAlignment(SwingConstants.LEADING);
-        menu.setHorizontalTextPosition(SwingConstants.TRAILING);
-        menu.setMaximumSize(menu.getPreferredSize());
+        menu.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        menu.setMargin(new Insets(0, 0, 0, 0));
+        menu.setIconTextGap(0);
+        menu.setHorizontalAlignment(SwingConstants.CENTER);
+        menu.setHorizontalTextPosition(SwingConstants.CENTER);
+        Dimension menuSize = menuLabelSize(menu);
+        menu.setMinimumSize(menuSize);
+        menu.setPreferredSize(menuSize);
+        menu.setMaximumSize(menuSize);
         configurePopupMenu(menu.getPopupMenu(), palette);
 
         Component[] menuComponents = menu.getMenuComponents();
         for (int index = 0; index < menuComponents.length; index++) {
             applyComponent(menuComponents[index], palette, font);
         }
+    }
+
+    private static Dimension menuLabelSize(JMenu menu) {
+        FontMetrics metrics = menu.getFontMetrics(menu.getFont());
+        Insets insets = menu.getInsets();
+        int width = metrics.stringWidth(menu.getText()) + insets.left + insets.right + 14;
+        int height = Math.max(28, metrics.getHeight() + insets.top + insets.bottom);
+        return new Dimension(width, height);
     }
 
     private static void configurePopupMenu(JPopupMenu popupMenu, Palette palette) {

@@ -12,6 +12,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -64,7 +65,7 @@ public class PaddleOcrService {
 
     private List<String> buildOcrCommand(File imageFile, AppSettings settings) {
         List<String> command = new ArrayList<String>();
-        command.add(resolveCommand(settings));
+        addCommandPrefix(command, settings);
         command.add("ocr");
         command.add("-i");
         command.add(imageFile.getAbsolutePath());
@@ -95,12 +96,21 @@ public class PaddleOcrService {
 
     private List<String> buildHelpCommand(AppSettings settings, boolean withOcrSubcommand) {
         List<String> command = new ArrayList<String>();
-        command.add(resolveCommand(settings));
+        addCommandPrefix(command, settings);
         if (withOcrSubcommand) {
             command.add("ocr");
         }
         command.add("--help");
         return command;
+    }
+
+    private void addCommandPrefix(List<String> command, AppSettings settings) {
+        if (AppSettings.hasBundledPaddleOcr()) {
+            command.add(AppSettings.bundledPaddleOcrCommand());
+            command.add(AppSettings.bundledPaddleOcrLauncherFile().getAbsolutePath());
+            return;
+        }
+        command.add(resolveCommand(settings));
     }
 
     private String resolveCommand(AppSettings settings) {
@@ -308,7 +318,9 @@ public class PaddleOcrService {
     private CommandResult run(List<String> command) throws IOException, InterruptedException {
         Process process;
         try {
-            process = new ProcessBuilder(command).start();
+            ProcessBuilder processBuilder = new ProcessBuilder(command);
+            configureBundledPaddleEnvironment(processBuilder.environment());
+            process = processBuilder.start();
         } catch (IOException exception) {
             throw new IOException("Could not start PaddleOCR. Install PaddleOCR or open Settings and set the PaddleOCR command, for example paddleocr.exe.", exception);
         }
@@ -325,6 +337,46 @@ public class PaddleOcrService {
         errorThread.join();
 
         return new CommandResult(exitCode, output.getText(), error.getText());
+    }
+
+    private void configureBundledPaddleEnvironment(Map<String, String> environment) {
+        if (!AppSettings.hasBundledPaddleOcr()) {
+            return;
+        }
+
+        File runtimeDirectory = AppSettings.bundledPaddleOcrDirectory();
+        if (runtimeDirectory == null) {
+            return;
+        }
+
+        prependPath(environment, runtimeDirectory);
+        prependPath(environment, new File(runtimeDirectory, "DLLs"));
+        prependPath(environment, new File(new File(runtimeDirectory, "Library"), "bin"));
+        prependPath(environment, new File(new File(new File(runtimeDirectory, "Lib"), "site-packages"), "paddle\\libs"));
+        environment.put("PYTHONNOUSERSITE", "1");
+        environment.put("PADDLE_PDX_CACHE_HOME", AppSettings.bundledPaddleXCacheDirectory().getAbsolutePath());
+        environment.put("PADDLEOCR_HOME", new File(new File(runtimeDirectory, "cache"), "paddleocr").getAbsolutePath());
+    }
+
+    private void prependPath(Map<String, String> environment, File directory) {
+        if (directory == null || !directory.isDirectory()) {
+            return;
+        }
+
+        String pathKey = pathKey(environment);
+        String existingPath = environment.get(pathKey);
+        String newPath = directory.getAbsolutePath()
+                + (existingPath == null || existingPath.isEmpty() ? "" : File.pathSeparator + existingPath);
+        environment.put(pathKey, newPath);
+    }
+
+    private String pathKey(Map<String, String> environment) {
+        for (String key : environment.keySet()) {
+            if ("PATH".equalsIgnoreCase(key)) {
+                return key;
+            }
+        }
+        return "PATH";
     }
 
     private String buildPaddleError(CommandResult result) {
